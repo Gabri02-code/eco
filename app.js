@@ -922,6 +922,8 @@ function announce() {
   }
 }
 
+// 👥 gli avvisi «ha aperto Eco» / «è uscito» li mostro solo per gli AMICI (gli altri nella stanza generica restano nella lista, senza disturbare)
+const isFriendInfo = info => { try { return !!(info?.fid && typeof frRel === "function" && frRel(info.fid) === "friend"); } catch (e) { return false; } };
 function applyState(info, d) {
   const wasIn = info.inCall, isNew = info.name === "…";
   info.uid = String(d.uid || info.uid || "").slice(0, 40); info.v = +d.v || 0;
@@ -942,7 +944,7 @@ function applyState(info, d) {
   const wasShare = info.share; info.share = !!d.share;
   info.shareSid = String(d.shareSid || "").slice(0, 64); info.dev = d.dev === "PC" ? "PC" : d.dev === "telefono" ? "telefono" : "";
   if (info.share && !wasShare && S.inCall && !isNew) toast(`🖥️ ${info.name} sta condividendo lo schermo`);
-  if (isNew) { toast(info.where === "intro" || info.where === "home" ? `${info.name} ha aperto ${APP_NAME}` : `${info.name} è nella stanza`); log(`[${info.name}] è nella stanza`); }
+  if (isNew) { const open = info.where === "intro" || info.where === "home"; if (!open || isFriendInfo(info)) toast(open ? `${info.name} ha aperto ${APP_NAME}` : `${info.name} è nella stanza`); log(`[${info.name}] è nella stanza`); }
   if (wasIn !== info.inCall) {
     if (info.inCall && S.inCall && !isNew && anyOpen(info)) sendTo(info, stateMsg());     // gli dico subito da quanto dura la chiamata
     if (S.inCall && !isNew) toast(info.inCall ? `${info.name} è entrato in chiamata` : now() - (info.afkAt || 0) < 15000 ? `😴 ${info.name} era inattivo ed è uscito dalla chiamata` : `${info.name} ha lasciato la chiamata`);
@@ -1060,7 +1062,7 @@ function dropPeer(rid, why) {
   closeLink(info);
   try { info.conn?.close(); } catch (e) {}
   for (const p of S.peers.values()) if (p.relayVia === rid) { p.relayStream = null; p.relayVia = ""; }
-  if (info.name !== "…" && why !== "dup") toast(`${info.name} è uscito`);
+  if (info.name !== "…" && why !== "dup" && (isFriendInfo(info) || (S.inCall && info.inCall))) toast(`${info.name} è uscito`);   // amici, o chi era in chiamata con me
   if (why === "timeout") log(`[${nameOf(info)}] non risponde più: lo tolgo`);
   if (S.inCall) applyAllLimits();
   renderAll();
