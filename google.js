@@ -8,7 +8,7 @@
    • Nell'app per PC e nell'app per telefono non c'è: Google non permette l'accesso dentro le app fatte così
      (lì si collegano i dispositivi col codice, come adesso).
    ===================================================================== */
-const ECO_GOOGLE_CLIENT_ID = "";   // ← es. "1234567890-abc123def456.apps.googleusercontent.com"
+const ECO_GOOGLE_CLIENT_ID = "387028182364-hdsadlkfhn01qe6viacm6v5vjjo6f8fm.apps.googleusercontent.com";   // Google Cloud → progetto «Eco App» (non è un segreto)
 
 const GG = {
   file: "eco-account.json",
@@ -153,6 +153,7 @@ setInterval(() => ggAutoSave(false), 120000);
 
 // ---------- quello che vedi ----------
 function ggPaint(needTok) {
+  window.ggLockPaint?.();
   const box = $("ggSet"); if (!box) return;
   box.style.display = ggOn() ? "" : "none"; if (!ggOn()) return;
   const t = GG.lastAt || JSON.parse(localStorage.getItem("eco-google") || "{}").savedAt || 0;
@@ -216,3 +217,11 @@ function acctSheet() {
 }
 $("acctBtn") && ($("acctBtn").onclick = acctSheet);
 acctPaintBtn();
+
+// 🔒 sul sito la foto profilo si sblocca solo con l'accesso Google: lo dico sotto ai bottoni della foto
+(() => {
+  const b = document.querySelector(".ph-btns"); if (!b) return;
+  const h = document.createElement("div"); h.className = "cz-hint"; h.style.cssText = "text-align:left;margin-top:6px";
+  h.textContent = "🔒 Sul sito la foto si sblocca accedendo con Google (dal tondo in alto a destra nella schermata d'ingresso).";
+  b.appendChild(h); window.ggLockPaint = () => { h.style.display = siteLocked() ? "" : "none"; }; ggLockPaint();
+})();

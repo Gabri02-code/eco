@@ -2631,6 +2631,11 @@ function sbMom(buf, v) {
    FOTO PROFILO: scelta, ritaglio rotondo, 384×384 (nitida anche ingrandita, ~25 KB)
    ===================================================================== */
 function paintPhotoPrev() { paintAvatar($("phPrev"), S.look, S.name); $("phRemove").style.display = S.look.ph ? "" : "none"; }
+// 🔒 sul SITO la foto profilo si mette solo dopo aver acceduto con Google (nell'app per PC e telefono resta libera)
+const siteLocked = () => { try { return location.protocol === "https:" && !window.ecoPC && !window.Capacitor?.isNativePlatform?.() && !localStorage.getItem("eco-google"); } catch (e) { return false; } };
+const siteLockMsg = () => toast("🔒 Sul sito la foto profilo si mette solo dopo aver acceduto con Google");
+$("phFile").onclick = e => { if (siteLocked()) { e.preventDefault(); siteLockMsg(); } };
+$("phShot").addEventListener("click", e => { if (siteLocked()) { e.stopImmediatePropagation(); siteLockMsg(); } }, true);
 $("phFile").onchange = e => {
   const f = e.target.files?.[0]; e.target.value = "";
   if (!f) return;

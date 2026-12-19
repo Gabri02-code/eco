@@ -233,8 +233,9 @@
   .gg-box b{font-size:17px}.gg-box p{margin:0 0 6px;color:var(--muted);font-size:14px;line-height:1.45}
   .gg-no{padding:12px;border-radius:14px;background:none;border:1px solid var(--line);color:var(--text);font-weight:700;cursor:pointer}
   /* 👤 profilo in alto a destra nella schermata d'ingresso */
-  .acct-btn{position:fixed;top:calc(env(safe-area-inset-top,0px) + 14px);right:14px;z-index:30;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:#ffffff12;backdrop-filter:blur(10px);display:grid;place-items:center;cursor:pointer;padding:0;background-size:cover;background-position:center;transition:transform .15s,background-color .15s}
-  .acct-btn:hover{transform:scale(1.06);background-color:#ffffff22}.acct-btn svg{width:24px;height:24px;fill:none;stroke:var(--text);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.acct-btn.ph svg{display:none}
+  .acct-btn{position:fixed;top:calc(var(--sat,0px) + 31px);right:max(20px,calc(var(--sar,0px) + 20px));z-index:30;width:36px;height:36px;border-radius:50%;border:0;background:#0984e3;display:grid;place-items:center;cursor:pointer;padding:0;background-size:cover;background-position:center;transition:transform .15s,filter .15s}
+  @media (max-width:700px){.acct-btn{top:calc(var(--sat,0px) + 19px)}}
+  .acct-btn:hover{transform:scale(1.08);filter:brightness(1.1)}.acct-btn svg{width:20px;height:20px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.acct-btn.ph svg{display:none}
   #login:not(.active) .acct-btn{display:none}
   .acct-box{position:relative;gap:8px}.acct-box>p{margin:0 0 4px}
   .acct-x{position:absolute;top:10px;right:10px;width:32px;height:32px;border-radius:50%;border:0;background:#ffffff14;color:var(--text);cursor:pointer;font-size:14px}
