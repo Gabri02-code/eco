@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0f1115">
+<title>EcoMusic</title>
+<link rel="icon" href="icona.png">
+<link rel="stylesheet" href="ecomusic.css">
+</head>
+<body>
+<!-- PC: striscia invisibile in cima per trascinare la finestra (come Eco) -->
+<div id="titlebar"></div>
+<!-- 🎬 INTRO: la stessa di Eco, ma con la nota di EcoMusic e lo sfondo rosa-viola -->
+<div id="intro">
+  <div class="in-grad"></div>
+  <div class="in-light"></div>
+  <div class="in-drop">
+    <div class="in-phone">
+      <span class="in-wave"></span><span class="in-wave"></span><span class="in-wave"></span>
+      <svg class="in-echo l" viewBox="0 0 56 96"><path d="M40 14Q12 48 40 82"/><path d="M40 14Q12 48 40 82"/><path d="M40 14Q12 48 40 82"/></svg>
+      <svg class="in-echo r" viewBox="0 0 56 96"><path d="M16 14Q44 48 16 82"/><path d="M16 14Q44 48 16 82"/><path d="M16 14Q44 48 16 82"/></svg>
+      <svg class="handset" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+    </div>
+  </div>
+  <button class="skip-btn" id="skipIntro">Salta intro</button>
+</div>
+<div id="app" class="pre">
+  <aside id="side">
+    <div class="brand"><img src="icona.png" alt=""><b>EcoMusic</b></div>
+    <nav>
+      <button class="nav on" data-v="home"><svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5V21h-6v-6H9v6H3z"/></svg><span>Home</span></button>
+      <button class="nav" data-v="search"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg><span>Cerca</span></button>
+      <button class="nav" data-v="stats"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Statistiche</span></button>
+    </nav>
+    <div class="lib-h"><span>La tua libreria</span><button class="ic sm" id="plNew" title="Crea playlist"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div>
+    <div id="sideLib" class="side-lib"></div>
+  </aside>
+  <main id="main">
+    <header id="top">
+      <img class="top-logo" src="icona.png" alt="EcoMusic">
+      <div class="search-pill"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg>
+        <input id="q" placeholder="Cosa vuoi ascoltare?" autocomplete="off" enterkeyhint="search" spellcheck="false"><button id="qx" class="qx" hidden>✕</button></div>
+      <button class="me-av" id="meAv" title="Il tuo profilo"></button>
+    </header>
+    <section id="vHome" class="view on"></section>
+    <section id="vSearch" class="view"></section>
+    <section id="vArtist" class="view"></section>
+    <section id="vLib" class="view"></section>
+    <section id="vList" class="view"></section>
+    <section id="vStats" class="view"></section>
+    <section id="vAlbum" class="view"></section>
+  </main>
+</div>
+
+<div id="bar" class="bar empty">
+  <div class="bar-prog"><i id="barFill"></i></div>
+  <div class="bar-l"><img id="barCover" alt=""><div class="bar-t" id="barOpen"><b id="barTitle"></b><span id="barArtists"></span></div><button class="ic sm heart" id="barLike" title="Mi piace"></button></div>
+  <div class="bar-c">
+    <div class="ctrls">
+      <button class="ic sm" id="bShuf" title="Casuale"><svg viewBox="0 0 24 24"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg></button>
+      <button class="ic" id="bPrev" title="Precedente"><svg viewBox="0 0 24 24"><path d="M19 20L9 12l10-8z" fill="currentColor"/><path d="M5 19V5"/></svg></button>
+      <button class="ic play" id="bPlay" title="Play/pausa"></button>
+      <button class="ic" id="bNext" title="Successivo"><svg viewBox="0 0 24 24"><path d="M5 4l10 8-10 8z" fill="currentColor"/><path d="M19 5v14"/></svg></button>
+      <button class="ic sm" id="bRep" title="Ripeti"><svg viewBox="0 0 24 24"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></button>
+    </div>
+    <div class="seek"><span id="tNow">0:00</span><div class="track" id="seekBar"><i id="seekFill"></i><b id="seekDot"></b></div><span id="tDur">0:00</span></div>
+  </div>
+  <div class="bar-r"><button class="ic sm" id="barLyr" title="Testo"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/><circle cx="18" cy="17" r="2.5"/><path d="M20.5 17V10"/></svg></button><svg viewBox="0 0 24 24" class="vol-ic"><path d="M4 9.5h3.5L12.5 5v14l-5-4.5H4z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg><div class="track vol" id="volBar"><i id="volFill"></i></div></div>
+</div>
+
+<nav id="tabs"><div class="tabs-glass" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+  <button class="tab on" data-v="home"><svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5V21h-6v-6H9v6H3z"/></svg>Home</button>
+  <button class="tab" data-v="search"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg>Cerca</button>
+  <button class="tab" data-v="lib"><svg viewBox="0 0 24 24"><path d="M4 4v16M9 4v16M14 4l6 16"/></svg>Libreria</button>
+</nav>
+
+<!-- la canzone a tutto schermo: a sinistra copertina, titolo, artisti, comandi; a destra Prossimi brani / Testo -->
+<div id="np" class="np">
+  <div class="np-bg"><img id="npBg" alt=""></div>
+  <div class="np-head"><button class="ic" id="npDown" title="Chiudi"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+    <div class="np-from"><small>IN RIPRODUZIONE DA</small><b id="npFrom">EcoMusic</b></div>
+    <div class="np-sw"><button class="on" data-m="song">Brano</button><button data-m="video">Video</button></div></div>
+  <div class="np-body">
+    <div id="ytHost"><div id="ytVid"></div></div><div id="ytAudio"><div id="ytPlayer"></div></div>
+    <div class="np-main" id="npMain">
+      <div class="np-col">
+        <div class="np-cover" id="npCoverBox"><img id="npCover" alt=""><div class="np-vidnote"><span class="w"><span class="spin"></span>Cerco il video ufficiale…</span><span class="n">🎬 Nessun video ufficiale lungo come la canzone</span></div></div>
+        <div class="np-info">
+          <div class="np-tl"><div class="np-titles"><div class="np-title" id="npTitle"></div><div class="np-artists" id="npArtists"></div></div>
+            <button class="ic sm np-more" id="npMore" title="Altro: Scarica Offline, Condividi"></button>
+            <button class="ic sm np-add" id="npAdd" title="Aggiungi a una playlist"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg></button>
+            <button class="ic heart" id="npLike" title="Mi piace"></button></div>
+          <div class="np-src" id="npSrc"></div>
+        </div>
+        <div class="seek big"><span id="tNow2">0:00</span><div class="track" id="seekBar2"><i id="seekFill2"></i><b id="seekDot2"></b></div><span id="tDur2">0:00</span></div>
+        <div class="ctrls big">
+          <button class="ic sm" id="nShuf"><svg viewBox="0 0 24 24"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg></button>
+          <button class="ic" id="nPrev"><svg viewBox="0 0 24 24"><path d="M19 20L9 12l10-8z" fill="currentColor"/><path d="M5 19V5"/></svg></button>
+          <button class="ic play" id="nPlay"></button>
+          <button class="ic" id="nNext"><svg viewBox="0 0 24 24"><path d="M5 4l10 8-10 8z" fill="currentColor"/><path d="M19 5v14"/></svg></button>
+          <button class="ic sm" id="nRep"><svg viewBox="0 0 24 24"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></button>
+        </div>
+      </div>
+    </div>
+    <div class="np-side">
+      <div class="np-tabs"><button class="on" data-t="queue">Prossimi brani</button><button data-t="lyr">Testo</button></div>
+      <div class="lyr-bar" id="lyrBar"><button class="lyr-tr" id="trBtn" title="Mostra la traduzione sotto ogni riga">🌐 Traduci</button><select id="trLang" title="Traduci in…"></select><span id="trInfo"></span><button class="lyr-sync" id="syncBtn" title="Il testo non va a tempo? Sistemalo">⏱</button>
+        <div class="sync-ctl"><span class="sync-tip">👆 Tocca la riga che senti <b>adesso</b></span><button data-d="-0.5" title="Il testo va più presto">−0,5 s</button><b id="syncVal">0 s</b><button data-d="0.5" title="Il testo va più tardi">+0,5 s</button><button data-d="0" title="Togli lo spostamento">↺</button><button class="ok" id="syncOk">Fatto</button></div></div>
+      <div class="np-pane on" id="npQueue"></div>
+      <div class="np-pane lyr" id="npLyr"></div>
+    </div>
+  </div>
+</div>
+
+<div id="scrim"></div>
+<!-- 🎁 EcoMusic Wrapped (come quello di Eco) -->
+<div id="wrapped" class="hidden"></div>
+<div class="wr-note-top" id="wrPill" role="button" tabindex="0">
+  <div class="wn-ico">🎁</div>
+  <div class="wn-tx"><b>EcoMusic Wrapped è pronto</b><small>La tua settimana di musica · tocca per vederla</small></div>
+  <button class="wn-x" id="wrPillX" title="Non adesso">✕</button>
+</div>
+<div id="menu" class="menu"></div>
+<div id="modal" class="modal"></div>
+<audio id="pv" preload="none"></audio>
+<div id="toast"></div>
+<script src="ecomusic.js"></script>
+</body>
+</html>

@@ -1,0 +1,2 @@
+// Fatto da musiche.js: non toccarlo, modifica frasi.json
+window.ECO_FRASI = [{"frase":"Era Cinque minuti… Ore dopo.","sotto":"Il classico \"dai, una chiamata veloce\"."},{"frase":"Evitiamo Compiti Oggi.","sotto":"Il vero motivo per cui esiste Eco."},{"frase":"Eccessivamente Caotici, Ovviamente.","sotto":"Lo diciamo noi, prima che lo dicano gli altri."},{"frase":"Entra Che Ormai ci sei.","sotto":"Tanto riattaccare non è mai un'opzione."}];

@@ -1,0 +1,179 @@
+"use strict";
+/* =====================================================================
+   ☁️ ACCEDI CON GOOGLE (solo nella versione SITO di Eco)
+   • Il tuo account Eco (Eco ID, profilo, amici, impostazioni, playlist di EcoMusic) viene salvato in una
+     cartellina NASCOSTA del TUO Google Drive ("appDataFolder"): la vede solo Eco, non sta tra i tuoi file,
+     e nessun server di Eco tiene niente. Su un altro dispositivo: «Accedi con Google» e ritrovi tutto.
+   • Serve il "Client ID" di Google (gratis): mettilo qui sotto. Finché è vuoto, il bottone non compare.
+   • Nell'app per PC e nell'app per telefono non c'è: Google non permette l'accesso dentro le app fatte così
+     (lì si collegano i dispositivi col codice, come adesso).
+   ===================================================================== */
+const ECO_GOOGLE_CLIENT_ID = "";   // ← es. "1234567890-abc123def456.apps.googleusercontent.com"
+
+const GG = {
+  file: "eco-account.json",
+  scope: "https://www.googleapis.com/auth/drive.appdata",
+  tok: null, tokUntil: 0, tc: null, me: null, fileId: null, lastSig: "", lastAt: 0, busy: false,
+};
+// solo sul sito vero (https), non nell'app per PC (Electron) né in quella per telefono
+const ggWeb = () => location.protocol === "https:" && !window.ecoPC && !window.Capacitor?.isNativePlatform?.();
+const ggOn = () => !!ECO_GOOGLE_CLIENT_ID && ggWeb();
+
+// cosa fa parte del "tuo account": tutto quello che Eco ed EcoMusic salvano, tranne le cose di QUESTO dispositivo
+const GG_SKIP = /^(eco-dev|em-dev|eco-mic|eco-cam|eco-spk|eco-just-updated|eco-numcache|eco-batt|eco-cookie-.*|eco-google|em-sync|em-sySt|em-syTs|em-clip-seen)$/;
+function ggSnapshot() {
+  const data = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (!/^(eco-|em-)/.test(k) || GG_SKIP.test(k)) continue;
+    data[k] = localStorage.getItem(k);
+  }
+  return { v: 1, app: "eco", at: Date.now(), from: (window.ecoPC ? "PC" : /Android|iPhone|iPad/i.test(navigator.userAgent) ? "telefono" : "sito"), data };
+}
+const ggSig = snap => JSON.stringify(Object.entries(snap.data).sort());
+const ggHasLocal = () => !!localStorage.getItem("eco-name");   // (l'Eco ID si crea da solo all'avvio: conta il nome)
+const ggJwt = t => { try { return JSON.parse(decodeURIComponent(escape(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))))); } catch (e) { return null; } };
+
+// ---------- Google Drive (cartella nascosta dell'app) ----------
+async function ggApi(url, opt = {}) {
+  const r = await fetch(url, { ...opt, headers: { Authorization: "Bearer " + GG.tok, ...(opt.headers || {}) } });
+  if (r.status === 401) { GG.tok = null; GG.tokUntil = 0; throw new Error("accesso scaduto"); }
+  if (!r.ok) throw new Error("Google Drive: errore " + r.status);
+  return r;
+}
+async function ggFind() {
+  const q = encodeURIComponent(`name='${GG.file}'`);
+  const j = await (await ggApi(`https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=${q}&fields=files(id,modifiedTime)&orderBy=modifiedTime desc`)).json();
+  return j.files?.[0] || null;
+}
+async function ggDownload(id) { return (await ggApi(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`)).json(); }
+async function ggUpload(snap) {
+  const body = JSON.stringify(snap);
+  if (GG.fileId) {
+    await ggApi(`https://www.googleapis.com/upload/drive/v3/files/${GG.fileId}?uploadType=media`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body });
+  } else {
+    const b = "eco" + Math.random().toString(36).slice(2);
+    const multi = `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name: GG.file, parents: ["appDataFolder"] })}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${body}\r\n--${b}--`;
+    const j = await (await ggApi("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id", { method: "POST", headers: { "Content-Type": "multipart/related; boundary=" + b }, body: multi })).json();
+    GG.fileId = j.id;
+  }
+  GG.lastSig = ggSig(snap); GG.lastAt = Date.now(); localStorage.setItem("eco-google", JSON.stringify({ ...GG.me, savedAt: GG.lastAt })); ggPaint();
+}
+
+// ---------- accesso ----------
+function ggLoadLib() {
+  return new Promise((ok, no) => {
+    if (window.google?.accounts?.id) return ok();
+    const s = document.createElement("script"); s.src = "https://accounts.google.com/gsi/client"; s.async = true;
+    s.onload = () => ok(); s.onerror = () => no(new Error("Google non raggiungibile")); document.head.appendChild(s);
+  });
+}
+// il permesso per la cartellina nascosta di Drive (la prima volta Google chiede «Consenti»)
+function ggToken(interactive) {
+  return new Promise((ok, no) => {
+    if (GG.tok && Date.now() < GG.tokUntil - 60000) return ok(GG.tok);
+    GG.tc ||= google.accounts.oauth2.initTokenClient({ client_id: ECO_GOOGLE_CLIENT_ID, scope: GG.scope, callback: () => {} });
+    GG.tc.callback = r => { if (r?.access_token) { GG.tok = r.access_token; GG.tokUntil = Date.now() + (+r.expires_in || 3600) * 1000; ok(GG.tok); } else no(new Error(r?.error || "permesso negato")); };
+    GG.tc.error_callback = e => no(new Error(e?.type || "finestra chiusa"));
+    GG.tc.requestAccessToken({ prompt: interactive ? "" : "none", login_hint: GG.me?.email || "" });
+  });
+}
+async function ggSignedIn(resp) {
+  const p = ggJwt(resp?.credential); if (!p?.sub) return toast("😕 Accesso con Google non riuscito");
+  GG.me = { sub: p.sub, email: p.email || "", name: p.given_name || p.name || "", pic: p.picture || "" };
+  localStorage.setItem("eco-google", JSON.stringify(GG.me));
+  try {
+    await ggToken(true);
+    const f = await ggFind(); GG.fileId = f?.id || null;
+    if (f) {
+      const snap = await ggDownload(f.id);
+      if (snap?.data && Object.keys(snap.data).length) return ggOfferRestore(snap);
+    }
+    // non c'era niente su Google: è un account nuovo → uso nome e foto di Google, poi lo salvo
+    await ggPrefill();
+    await ggUpload(ggSnapshot());
+    toast("☁️ Il tuo account Eco ora è salvato su Google");
+  } catch (e) { toast("😕 " + e.message); }
+  ggPaint();
+}
+async function ggPrefill() {
+  if (!localStorage.getItem("eco-name") && GG.me?.name) {
+    const n = GG.me.name.slice(0, 16); localStorage.setItem("eco-name", n);
+    if ($("nameInput") && !$("nameInput").value) $("nameInput").value = n;
+  }
+  if (!localStorage.getItem("eco-photo") && GG.me?.pic) {
+    try {                                                                   // la foto di Google, piccola, come foto profilo
+      const b = await (await fetch(GG.me.pic.replace(/=s\d+-c$/, "=s256-c"))).blob();
+      const d = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); });
+      if (/^data:image\//.test(d) && d.length < 300000) localStorage.setItem("eco-photo", d);
+    } catch (e) {}
+  }
+}
+// su Google c'è già un account: lo rimetto qui (se qui ce n'è un altro, chiedo prima)
+function ggOfferRestore(snap) {
+  const name = snap.data["eco-name"] || "il tuo account";
+  const go = () => {
+    for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (/^(eco-|em-)/.test(k) && !GG_SKIP.test(k)) localStorage.removeItem(k); }
+    for (const [k, v] of Object.entries(snap.data)) if (/^(eco-|em-)/.test(k) && !GG_SKIP.test(k) && typeof v === "string") localStorage.setItem(k, v);
+    localStorage.setItem("eco-google", JSON.stringify({ ...GG.me, savedAt: snap.at }));
+    toast(`☁️ Bentornato ${name}! Ricarico Eco…`); setTimeout(() => location.reload(), 900);
+  };
+  const localName = localStorage.getItem("eco-name");
+  if (!ggHasLocal() || localName === snap.data["eco-name"] && localStorage.getItem("eco-fid") === snap.data["eco-fid"]) return go();
+  ggAsk(`Su Google c'è l'account «${name}»`, `Qui su questo dispositivo c'è già «${localName || "un altro account"}». Vuoi sostituirlo con quello salvato su Google? Quello di qui sparisce.`,
+    "Usa quello di Google", go, "Tieni quello di qui (Google non lo tocco)", () => {
+      // resto scollegato da Google: così non sovrascrivo per sbaglio l'account salvato lì
+      GG.tok = null; GG.tokUntil = 0; GG.me = null; GG.fileId = null; localStorage.removeItem("eco-google"); ggPaint();
+      toast(`Ok: resti con «${localName}». Quello su Google non l'ho toccato`);
+    });
+}
+function ggAsk(title, text, yes, onYes, no, onNo) {
+  const w = document.createElement("div"); w.className = "gg-ask";
+  w.innerHTML = `<div class="gg-box"><b>${esc(title)}</b><p>${esc(text)}</p><button class="btn" data-a="y">${esc(yes)}</button><button class="gg-no" data-a="n">${esc(no)}</button></div>`;
+  document.body.appendChild(w);
+  w.onclick = e => { const a = e.target.closest("[data-a]")?.dataset.a; if (!a && e.target !== w) return; w.remove(); if (a === "y") onYes(); else if (a === "n") onNo(); };
+}
+function ggSignOut() {
+  try { google.accounts.id.disableAutoSelect(); if (GG.tok) google.accounts.oauth2.revoke(GG.tok, () => {}); } catch (e) {}
+  GG.tok = null; GG.tokUntil = 0; GG.me = null; GG.fileId = null; localStorage.removeItem("eco-google"); ggPaint();
+  toast("Sei uscito da Google: il tuo account resta su questo dispositivo");
+}
+// salvo da solo quando qualcosa cambia (ogni 2 minuti al massimo), finché il permesso di Google è valido
+async function ggAutoSave(force) {
+  if (!ggOn() || !GG.me || GG.busy) return;
+  const snap = ggSnapshot(), sig = ggSig(snap); if (!force && sig === GG.lastSig) return;
+  if (!force && (!GG.tok || Date.now() > GG.tokUntil - 60000)) { ggPaint(true); return; }    // serve di nuovo il permesso: lo chiede il bottone
+  GG.busy = true;
+  try { if (force) await ggToken(true); if (!GG.fileId) { const f = await ggFind(); GG.fileId = f?.id || null; } await ggUpload(snap); if (force) toast("☁️ Salvato su Google"); }
+  catch (e) { if (force) toast("😕 " + e.message); }
+  finally { GG.busy = false; }
+}
+setInterval(() => ggAutoSave(false), 120000);
+
+// ---------- quello che vedi ----------
+function ggPaint(needTok) {
+  const box = $("ggSet"); if (!box) return;
+  box.style.display = ggOn() ? "" : "none"; if (!ggOn()) return;
+  const t = GG.lastAt || JSON.parse(localStorage.getItem("eco-google") || "{}").savedAt || 0;
+  $("ggState").innerHTML = GG.me
+    ? `Collegato a <b>${esc(GG.me.email || GG.me.name)}</b>${t ? ` · ultimo salvataggio ${new Date(t).toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : ""}${needTok ? "<br>⚠️ Premi «Salva adesso» per continuare a salvare" : ""}`
+    : "Salva il tuo account Eco nel tuo Google Drive (in una cartella nascosta, la vede solo Eco): su un altro dispositivo accedi con Google e ritrovi tutto.";
+  $("ggSave").style.display = GG.me ? "" : "none"; $("ggOut").style.display = GG.me ? "" : "none";
+  $("ggSetBtn").style.display = GG.me ? "none" : "";
+}
+async function ggInit() {
+  const lw = $("ggLoginWrap"); if (lw) lw.style.display = ggOn() ? "" : "none";
+  ggPaint(); if (!ggOn()) return;
+  try { GG.me = JSON.parse(localStorage.getItem("eco-google") || "null"); } catch (e) {}
+  try {
+    await ggLoadLib();
+    google.accounts.id.initialize({ client_id: ECO_GOOGLE_CLIENT_ID, callback: ggSignedIn, auto_select: false, use_fedcm_for_prompt: true });
+    const opts = { theme: document.documentElement.classList.contains("light") ? "outline" : "filled_black", size: "large", shape: "pill", text: "continue_with", locale: "it", width: 280 };
+    if ($("ggLoginBtn") && !GG.me) google.accounts.id.renderButton($("ggLoginBtn"), opts);
+    if ($("ggSetBtn")) google.accounts.id.renderButton($("ggSetBtn"), { ...opts, text: "signin_with" });
+  } catch (e) { if (lw) lw.style.display = "none"; }
+  ggPaint();
+}
+$("ggSave") && ($("ggSave").onclick = () => ggAutoSave(true));
+$("ggOut") && ($("ggOut").onclick = ggSignOut);
+ggInit();

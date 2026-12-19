@@ -1,0 +1,2 @@
+// Fatto da musiche.js: non toccarlo, modifica musiche.json
+window.ECO_MUSICHE = [{"file":"CheEcoSia.mp3","nome":"CheEcoSia","artista":"GabyNebula","bassi":"CheEcoSia-bass.mp3"},{"file":"Clowns.mp3","nome":"Clowns","artista":"GabyNebula","bassi":"Clowns-bass.mp3"},{"file":"Space.mp3","nome":"Space","artista":"GabyNebula","bassi":"Space-bass.mp3"},{"file":"eco-intro1.mp3","nome":"BenvEco","artista":"GabyNebula","bassi":"eco-intro1-bass.mp3"},{"file":"wrapped.mp3","nome":"Eco Wrapped","artista":"Claude AI","bassi":"wrapped-bass.mp3","casuale":false}];
