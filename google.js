@@ -12,7 +12,7 @@ const ECO_GOOGLE_CLIENT_ID = "387028182364-hdsadlkfhn01qe6viacm6v5vjjo6f8fm.apps
 
 const GG = {
   file: "eco-account.json",
-  scope: "https://www.googleapis.com/auth/drive.appdata",
+  scope: "openid email profile https://www.googleapis.com/auth/drive.appdata",
   ready: false, tok: null, tokUntil: 0, tc: null, me: null, fileId: null, lastSig: "", lastAt: 0, busy: false,
 };
 // solo sul sito vero (https), non nell'app per PC (Electron) né in quella per telefono
@@ -63,28 +63,35 @@ async function ggUpload(snap) {
 // ---------- accesso ----------
 function ggLoadLib() {
   return new Promise((ok, no) => {
-    if (window.google?.accounts?.id) return ok();
+    if (window.google?.accounts?.oauth2) return ok();
     const s = document.createElement("script"); s.src = "https://accounts.google.com/gsi/client"; s.async = true;
     s.onload = () => ok(); s.onerror = () => no(new Error("Google non raggiungibile")); document.head.appendChild(s);
   });
 }
 // il permesso per la cartellina nascosta di Drive (la prima volta Google chiede «Consenti»)
-function ggToken(interactive) {
+function ggTokenErr(e) { const t = e?.type || e?.error || e; return t === "popup_failed_to_open" ? "Il browser ha bloccato la finestra di Google: permetti i popup per questo sito e riprova" : t === "popup_closed" ? "Hai chiuso la finestra di Google" : t === "access_denied" ? "Accesso non consentito" : String(t || "permesso negato"); }
+function ggToken(interactive, prompt) {                                   // ⚠️ da chiamare SUBITO dentro un clic (niente await prima), sennò Chrome blocca la finestra
   return new Promise((ok, no) => {
-    if (GG.tok && Date.now() < GG.tokUntil - 60000) return ok(GG.tok);
+    if (GG.tok && Date.now() < GG.tokUntil - 60000 && !prompt) return ok(GG.tok);
     GG.tc ||= google.accounts.oauth2.initTokenClient({ client_id: ECO_GOOGLE_CLIENT_ID, scope: GG.scope, callback: () => {} });
-    GG.tc.callback = r => { if (r?.access_token) { GG.tok = r.access_token; GG.tokUntil = Date.now() + (+r.expires_in || 3600) * 1000; ok(GG.tok); } else no(new Error(r?.error || "permesso negato")); };
-    GG.tc.error_callback = e => no(new Error(e?.type || "finestra chiusa"));
-    GG.tc.requestAccessToken({ prompt: interactive ? "" : "none", login_hint: GG.me?.email || "" });
+    GG.tc.callback = r => { if (r?.access_token) { GG.tok = r.access_token; GG.tokUntil = Date.now() + (+r.expires_in || 3600) * 1000; ok(GG.tok); } else no(new Error(ggTokenErr(r))); };
+    GG.tc.error_callback = e => no(new Error(ggTokenErr(e)));
+    GG.tc.requestAccessToken({ prompt: prompt ?? (interactive ? "" : "none"), login_hint: GG.me?.email || "" });
   });
 }
-async function ggSignedIn(resp) {
+function ggSignInClick() {                                               // ← il clic sul bottone «Continua con Google»
+  if (!GG.ready || GG.busy) return toast("Un attimo, sto preparando Google…");
+  let t; try { t = ggToken(true, "select_account"); } catch (e) { return toast("😕 " + e.message); }   // la finestra si apre qui, dentro il clic
+  GG.busy = true;
+  t.then(() => ggSignedIn()).catch(e => toast("😕 " + e.message)).finally(() => { GG.busy = false; });
+}
+async function ggSignedIn() {
   document.querySelector(".acct-box")?.parentElement.remove();
-  const p = ggJwt(resp?.credential); if (!p?.sub) return toast("😕 Accesso con Google non riuscito");
+  let p; try { p = await (await fetch("https://www.googleapis.com/oauth2/v3/userinfo", { headers: { Authorization: "Bearer " + GG.tok } })).json(); } catch (e) {}
+  if (!p?.sub) return toast("😕 Accesso con Google non riuscito");
   GG.me = { sub: p.sub, email: p.email || "", name: p.given_name || p.name || "", pic: p.picture || "" };
   localStorage.setItem("eco-google", JSON.stringify(GG.me));
   try {
-    await ggToken(true);
     const f = await ggFind(); GG.fileId = f?.id || null;
     if (f) {
       const snap = await ggDownload(f.id);
@@ -135,7 +142,7 @@ function ggAsk(title, text, yes, onYes, no, onNo) {
   w.onclick = e => { const a = e.target.closest("[data-a]")?.dataset.a; if (!a && e.target !== w) return; w.remove(); if (a === "y") onYes(); else if (a === "n") onNo(); };
 }
 function ggSignOut() {
-  try { google.accounts.id.disableAutoSelect(); if (GG.tok) google.accounts.oauth2.revoke(GG.tok, () => {}); } catch (e) {}
+  try { if (GG.tok) google.accounts.oauth2.revoke(GG.tok, () => {}); } catch (e) {}
   GG.tok = null; GG.tokUntil = 0; GG.me = null; GG.fileId = null; localStorage.removeItem("eco-google"); ggPaint();
   toast("Sei uscito da Google: il tuo account resta su questo dispositivo");
 }
@@ -145,7 +152,7 @@ async function ggAutoSave(force) {
   const snap = ggSnapshot(), sig = ggSig(snap); if (!force && sig === GG.lastSig) return;
   if (!force && (!GG.tok || Date.now() > GG.tokUntil - 60000)) { ggPaint(true); return; }    // serve di nuovo il permesso: lo chiede il bottone
   GG.busy = true;
-  try { if (force) await ggToken(true); if (!GG.fileId) { const f = await ggFind(); GG.fileId = f?.id || null; } await ggUpload(snap); if (force) toast("☁️ Salvato su Google"); }
+  try { if (force) await ggToken(true, ""); if (!GG.fileId) { const f = await ggFind(); GG.fileId = f?.id || null; } await ggUpload(snap); if (force) toast("☁️ Salvato su Google"); }
   catch (e) { if (force) toast("😕 " + e.message); }
   finally { GG.busy = false; }
 }
@@ -163,15 +170,19 @@ function ggPaint(needTok) {
   $("ggSave").style.display = GG.me ? "" : "none"; $("ggOut").style.display = GG.me ? "" : "none";
   $("ggSetBtn").style.display = GG.me ? "none" : "";
 }
-const ggBtnOpts = () => ({ theme: document.documentElement.classList.contains("light") ? "outline" : "filled_black", size: "large", shape: "pill", text: "continue_with", locale: "it", width: 280 });
+const GG_LOGO = '<svg viewBox="0 0 48 48" width="20" height="20"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.5 28.7a14.5 14.5 0 0 1 0-9.4l-7.9-6.1a24 24 0 0 0 0 21.6l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg>';
+function ggMkBtn(el, label) {
+  if (!el) return; el.innerHTML = ""; const b = document.createElement("button"); b.type = "button"; b.className = "gg-btn";
+  b.innerHTML = GG_LOGO + `<span>${esc(label || "Continua con Google")}</span>`; b.onclick = ggSignInClick; el.appendChild(b);
+}
 async function ggInit() {
   ggPaint(); if (!ggOn()) return;
   try { GG.me = JSON.parse(localStorage.getItem("eco-google") || "null"); } catch (e) {}
   try {
     await ggLoadLib();
-    google.accounts.id.initialize({ client_id: ECO_GOOGLE_CLIENT_ID, callback: ggSignedIn, auto_select: false, use_fedcm_for_prompt: true });
+    GG.tc = google.accounts.oauth2.initTokenClient({ client_id: ECO_GOOGLE_CLIENT_ID, scope: GG.scope, callback: () => {} });
     GG.ready = true;
-    if ($("ggSetBtn")) google.accounts.id.renderButton($("ggSetBtn"), { ...ggBtnOpts(), text: "signin_with" });
+    ggMkBtn($("ggSetBtn"), "Accedi con Google");
   } catch (e) {}
   ggPaint();
 }
@@ -211,7 +222,7 @@ function acctSheet() {
     else if (a === "link") { w.querySelector('[data-a="link"]').style.display = "none"; frLinkEnter("acCodeBox"); }
   };
   if (ggOn()) {                                                          // il bottone ufficiale di Google dentro il foglio
-    const draw = n => { if (!w.isConnected) return; if (GG.ready) google.accounts.id.renderButton($("acG"), ggBtnOpts()); else if (n < 40) setTimeout(() => draw(n + 1), 150); };
+    const draw = n => { if (!w.isConnected) return; if (GG.ready) ggMkBtn($("acG")); else if (n < 40) setTimeout(() => draw(n + 1), 150); };
     draw(0);
   }
 }
