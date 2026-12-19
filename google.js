@@ -13,7 +13,7 @@ const ECO_GOOGLE_CLIENT_ID = "";   // ← es. "1234567890-abc123def456.apps.goog
 const GG = {
   file: "eco-account.json",
   scope: "https://www.googleapis.com/auth/drive.appdata",
-  tok: null, tokUntil: 0, tc: null, me: null, fileId: null, lastSig: "", lastAt: 0, busy: false,
+  ready: false, tok: null, tokUntil: 0, tc: null, me: null, fileId: null, lastSig: "", lastAt: 0, busy: false,
 };
 // solo sul sito vero (https), non nell'app per PC (Electron) né in quella per telefono
 const ggWeb = () => location.protocol === "https:" && !window.ecoPC && !window.Capacitor?.isNativePlatform?.();
@@ -79,6 +79,7 @@ function ggToken(interactive) {
   });
 }
 async function ggSignedIn(resp) {
+  document.querySelector(".acct-box")?.parentElement.remove();
   const p = ggJwt(resp?.credential); if (!p?.sub) return toast("😕 Accesso con Google non riuscito");
   GG.me = { sub: p.sub, email: p.email || "", name: p.given_name || p.name || "", pic: p.picture || "" };
   localStorage.setItem("eco-google", JSON.stringify(GG.me));
@@ -161,19 +162,57 @@ function ggPaint(needTok) {
   $("ggSave").style.display = GG.me ? "" : "none"; $("ggOut").style.display = GG.me ? "" : "none";
   $("ggSetBtn").style.display = GG.me ? "none" : "";
 }
+const ggBtnOpts = () => ({ theme: document.documentElement.classList.contains("light") ? "outline" : "filled_black", size: "large", shape: "pill", text: "continue_with", locale: "it", width: 280 });
 async function ggInit() {
-  const lw = $("ggLoginWrap"); if (lw) lw.style.display = ggOn() ? "" : "none";
   ggPaint(); if (!ggOn()) return;
   try { GG.me = JSON.parse(localStorage.getItem("eco-google") || "null"); } catch (e) {}
   try {
     await ggLoadLib();
     google.accounts.id.initialize({ client_id: ECO_GOOGLE_CLIENT_ID, callback: ggSignedIn, auto_select: false, use_fedcm_for_prompt: true });
-    const opts = { theme: document.documentElement.classList.contains("light") ? "outline" : "filled_black", size: "large", shape: "pill", text: "continue_with", locale: "it", width: 280 };
-    if ($("ggLoginBtn") && !GG.me) google.accounts.id.renderButton($("ggLoginBtn"), opts);
-    if ($("ggSetBtn")) google.accounts.id.renderButton($("ggSetBtn"), { ...opts, text: "signin_with" });
-  } catch (e) { if (lw) lw.style.display = "none"; }
+    GG.ready = true;
+    if ($("ggSetBtn")) google.accounts.id.renderButton($("ggSetBtn"), { ...ggBtnOpts(), text: "signin_with" });
+  } catch (e) {}
   ggPaint();
 }
 $("ggSave") && ($("ggSave").onclick = () => ggAutoSave(true));
 $("ggOut") && ($("ggOut").onclick = ggSignOut);
 ggInit();
+
+/* =====================================================================
+   👤 Il tondo del profilo in alto a destra nella schermata d'ingresso:
+   «Come vuoi registrarti o accedere?»  (Google · nuovo profilo · codice da un altro dispositivo)
+   ===================================================================== */
+function acctPaintBtn() {
+  const b = $("acctBtn"); if (!b) return;
+  let ph = ""; try { ph = localStorage.getItem("eco-photo") || ""; } catch (e) {}
+  const pic = (() => { try { return JSON.parse(localStorage.getItem("eco-google") || "{}").pic || ""; } catch (e) { return ""; } })();
+  const img = /^data:image\//.test(ph) ? ph : /^https:\/\//.test(pic) ? pic : "";
+  b.style.backgroundImage = img ? `url("${img.replace(/"/g, "")}")` : ""; b.classList.toggle("ph", !!img);
+}
+function acctSheet() {
+  if (document.querySelector(".acct-box")) return;
+  const w = document.createElement("div"); w.className = "gg-ask";
+  const gNote = !ggWeb() ? "Disponibile solo sul sito di Eco" : !ECO_GOOGLE_CLIENT_ID ? "Arriva presto sul sito" : "";
+  w.innerHTML = `<div class="gg-box acct-box"><button class="acct-x" data-a="x" aria-label="Chiudi">✕</button>
+    <b>Come vuoi registrarti o accedere?</b><p>Scegli quello che preferisci: puoi cambiare idea quando vuoi.</p>
+    <div id="acG"></div>
+    ${gNote ? `<button class="acct-row off" data-a="gno"><span>🔵</span><div><b>Continua con Google</b><small>${gNote}</small></div></button>` : ""}
+    <button class="acct-row" data-a="new"><span>✏️</span><div><b>Crea un profilo nuovo</b><small>Scegli un nome e sei dentro, niente email</small></div></button>
+    <button class="acct-row" data-a="link"><span>🔗</span><div><b>Ho già Eco su un altro dispositivo</b><small>Collega con un codice di 8 caratteri</small></div></button>
+    <div id="acCodeBox"></div></div>`;
+  document.body.appendChild(w);
+  const close = () => w.remove();
+  w.onclick = e => {
+    const a = e.target.closest("[data-a]")?.dataset.a;
+    if (e.target === w || a === "x") return close();
+    if (a === "gno") toast(!ggWeb() ? "L'accesso con Google c'è solo sul sito di Eco" : "L'accesso con Google arriva presto");
+    else if (a === "new") { close(); const i = $("nameInput"); i?.scrollIntoView?.({ block: "center" }); setTimeout(() => i?.focus(), 80); }
+    else if (a === "link") { w.querySelector('[data-a="link"]').style.display = "none"; frLinkEnter("acCodeBox"); }
+  };
+  if (ggOn()) {                                                          // il bottone ufficiale di Google dentro il foglio
+    const draw = n => { if (!w.isConnected) return; if (GG.ready) google.accounts.id.renderButton($("acG"), ggBtnOpts()); else if (n < 40) setTimeout(() => draw(n + 1), 150); };
+    draw(0);
+  }
+}
+$("acctBtn") && ($("acctBtn").onclick = acctSheet);
+acctPaintBtn();
