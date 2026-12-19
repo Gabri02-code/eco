@@ -27,7 +27,8 @@ const frNow = () => Date.now();
 const frLs = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
 const frCode = id => id ? ("ECO-" + id.slice(0, 5) + "-" + id.slice(5)).toUpperCase() : "…";
 const frParse = t => { const m = String(t || "").toLowerCase().match(/eco[-\s]*([a-z0-9]{5})[-\s]*([a-z0-9]{5})/); return m && /^[a-z0-9]{10}$/.test(m[1] + m[2]) ? m[1] + m[2] : null; };
-const frLink = id => `eco://amico/${frCode(id)}`;
+const ECO_SITE = "https://gabri02-code.github.io/eco/";   // il link amico punta al sito: nelle chat diventa blu
+const frLink = id => `${ECO_SITE}#amico/${frCode(id)}`;
 async function frIdOf(pubU8) {
   const h = new Uint8Array(await crypto.subtle.digest("SHA-256", pubU8));
   let bits = 0, v = 0, out = "";
@@ -485,8 +486,8 @@ function acPaint() {
 }
 window.acPaint = acPaint;
 
-// ---------- 📋 link copiato (eco://amico/ECO-…) ----------
-const FR_RE = /eco:\/\/amico\/(ECO-[A-Z0-9]{5}-[A-Z0-9]{5})/i;
+// ---------- 📋 link copiato (…/eco/#amico/ECO-… oppure il vecchio eco://amico/ECO-…) ----------
+const FR_RE = /(?:eco:\/\/amico\/|\/eco\/#amico\/)(ECO-[A-Z0-9]{5}-[A-Z0-9]{5})/i;
 let frClipLast = frLs.get("eco-fr-clip", "");
 async function frClipCheck() {
   let t = "";
@@ -496,6 +497,17 @@ async function frClipCheck() {
   const id = frParse(m[1]); if (!id || id === FR.me?.id || frRel(id) === "friend") return;
   if (confirm(`👥 Hai copiato il link amico ${frCode(id)}.\nMandargli la richiesta di amicizia?`)) frAdd(id);
 }
+// 🔗 aperto da un link toccato (…/eco/#amico/ECO-…): appena Eco è pronta e hai un profilo, ti chiedo se mandare la richiesta
+(function frHashOpen() {
+  const m = location.hash.match(/^#amico\/(ECO-[A-Z0-9]{5}-[A-Z0-9]{5})/i); if (!m) return;
+  const id = frParse(m[1]); try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {} if (!id) return;
+  let n = 0; const t = setInterval(() => {
+    if (++n > 600) { clearInterval(t); return; }                       // 10 minuti: il tempo di creare il profilo
+    if (!FR.me || !localStorage.getItem("eco-name")) return;
+    clearInterval(t); if (id === FR.me.id || frRel(id) === "friend") return;
+    if (confirm(`👥 Hai aperto il link amico ${frCode(id)}.\nMandargli la richiesta di amicizia?`)) frAdd(id);
+  }, 1000);
+})();
 addEventListener("focus", () => setTimeout(frClipCheck, 400));
 document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(frClipCheck, 600); });
 
@@ -514,7 +526,7 @@ $("miFriends").onclick = () => { $("moreSheet").classList.remove("open"); frOpen
 $("frAddGo").onclick = () => { const v = $("frAddIn").value; const id = frParse(v); frAdd(id); if (id) $("frAddIn").value = ""; };
 $("frAddIn").onkeydown = e => { if (e.key === "Enter") $("frAddGo").click(); };
 $("frCopy").onclick = async () => {
-  const msg = `👋 Aggiungimi su Eco! Copia questo messaggio e apri Eco: ${frLink(FR.me.id)}  (o scrivi il codice ${frCode(FR.me.id)})`;
+  const msg = `👋 Aggiungimi su Eco! Tocca il link: ${frLink(FR.me.id)}  (se hai l'app, copialo e apri Eco; oppure scrivi il codice ${frCode(FR.me.id)})`;
   let ok = false; try { await navigator.clipboard.writeText(msg); ok = true; } catch (e) {}
   if (!ok) { try { const ta = document.createElement("textarea"); ta.value = msg; document.body.appendChild(ta); ta.select(); ok = document.execCommand("copy"); ta.remove(); } catch (e) {} }
   frClipLast = frLink(FR.me.id); toast(ok ? "🔗 Link copiato! Incollalo a chi vuoi" : "Il tuo codice: " + frCode(FR.me.id));

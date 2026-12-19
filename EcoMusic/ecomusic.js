@@ -1401,7 +1401,8 @@ $("plNew").onclick = () => plCreate();
    ===================================================================== */
 function moreMenu(t, at) { menu([offItem(t), ["Condividi…", () => shareMenu(t, at), "share"]], at); }
 function shareMenu(t, at) { menu([{ h: "Condividi «" + t.title + "»" }, ["Condividi con EcoMusic", () => shareEM(t), "link"], ["Condividi con YouTube", () => shareYT(t), "yt"]], at); }
-const SONG_RE = /ecomusic:\/\/brano\/(\d{1,15})/;
+const EM_SITE = "https://gabri02-code.github.io/eco/EcoMusic/";   // i link condivisi puntano al sito: nelle chat diventano blu e si toccano
+const SONG_RE = /(?:ecomusic:\/\/brano\/|\/EcoMusic\/#brano\/)(\d{1,15})/;
 async function shareOut(text, okMsg) {
   try { if (navigator.share && touchUI() && !window.EcoMusicNative) { await navigator.share({ text }); return; } } catch (e) { if (e?.name === "AbortError") return; }
   if (await shCopy(text)) { toast(okMsg); return; }
@@ -1413,12 +1414,10 @@ function shareEM(t) {
   if (!t.dz) { toast("😕 Questa canzone c'è solo nella tua cartella Offline: non la posso condividere"); return; }
   const msg = `🎧 Ascolta «${t.title}» di ${artistsText(t)} su EcoMusic!
 
-COME SENTIRLA:
-1️⃣ Tieni premuto su questo messaggio e tocca «Copia» (copialo TUTTO)
-2️⃣ Apri EcoMusic: ti chiede «La ascolti?» → tocca «▶ Ascolta»
-Se non succede niente: La tua libreria → «🔗 Apri link» → incolla.
+👉 Tocca il link per aprirla (si apre nel browser, anteprima di 30 s).
+Per sentirla intera: se hai l'app Eco, copia il link e apri EcoMusic → ti chiede «La ascolti?» → «▶ Ascolta».
 
-🔗 ecomusic://brano/${t.dz}`;
+🔗 ${EM_SITE}#brano/${t.dz}`;
   shCopy(msg).then(ok => shSent(`«${t.title}» di ${artistsText(t)}`, msg, ok));
 }
 // ▶ con YouTube: il link del video della canzone (quello che EcoMusic sta usando)
@@ -2097,7 +2096,7 @@ setInterval(() => { try { stRoll(); wrPill(); } catch (e) {} }, 1500);
 
 /* =====================================================================
    🔗 PLAYLIST CONDIVISE
-   • Il link (ecomusic://playlist/CODICE#CHIAVE) contiene la chiave: la playlist viaggia CIFRATA sulle stesse
+   • Il link (…/EcoMusic/#playlist/CODICE/CHIAVE) contiene la chiave: la playlist viaggia CIFRATA sulle stesse
      "bacheche" pubbliche di Eco (MQTT). Chi le gestisce vede solo lettere a caso, senza il link non si legge niente.
    • 📌 Una volta: l'amico riceve una copia.  🔄 Sempre aggiornata: ogni tua modifica gli arriva subito.
    • Per ogni link puoi: ⏸ fermare gli aggiornamenti (lui la tiene com'è) o 🗑 togliergli la playlist.
@@ -2111,8 +2110,8 @@ const shRand = n => b64u(crypto.getRandomValues(new Uint8Array(n)));
 async function shKey(k) { return SH.keys[k] ||= await crypto.subtle.importKey("raw", unb64u(k), "AES-GCM", false, ["encrypt", "decrypt"]); }
 async function shSeal(k, obj) { const iv = crypto.getRandomValues(new Uint8Array(12)), ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await shKey(k), new TextEncoder().encode(JSON.stringify(obj)))); const o = new Uint8Array(12 + ct.length); o.set(iv); o.set(ct, 12); return o; }
 async function shOpenBox(k, b) { try { const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b.slice(0, 12) }, await shKey(k), b.slice(12)); return JSON.parse(new TextDecoder().decode(pt)); } catch (e) { return null; } }
-const shLink = x => `ecomusic://playlist/${x.id}#${x.key}`;
-const SH_RE = /ecomusic:\/\/playlist\/([A-Za-z0-9_-]{8,40})#([A-Za-z0-9_-]{16,60})/;
+const shLink = x => `${EM_SITE}#playlist/${x.id}/${x.key}`;
+const SH_RE = /(?:ecomusic:\/\/playlist\/|\/EcoMusic\/#playlist\/)([A-Za-z0-9_-]{8,40})[#\/]([A-Za-z0-9_-]{16,60})/;
 
 // mini client MQTT (come quello di Eco): collegati, iscriviti, pubblica (anche "retained": resta sulla bacheca per chi arriva dopo)
 class EmMqtt {
@@ -2185,17 +2184,12 @@ async function shCopy(text) {
   try { await navigator.clipboard.writeText(text); return true; } catch (e) {}
   try { const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select(); const ok = document.execCommand("copy"); ta.remove(); return ok; } catch (e) { return false; }
 }
-// il messaggio da mandare: spiega all'amico cosa fare passo passo (il link ecomusic:// nelle chat non diventa blu)
+// il messaggio da mandare: il link https diventa blu nelle chat e si apre toccandolo
 const shMsg = (p, x) => `🎧 Ti ho condiviso la playlist «${p.name}» su EcoMusic! (${p.tracks.length} brani)
 ${x.m === "live" ? "🔄 È sempre aggiornata ed è di gruppo: puoi aggiungere canzoni anche tu (e togliere le tue)!" : "📌 È una copia tutta tua: puoi ascoltarla quando vuoi."}
 
-COME APRIRLA:
-1️⃣ Tieni premuto su questo messaggio e tocca «Copia» (copialo TUTTO)
-2️⃣ Apri EcoMusic: si accorge da sola del link e ti chiede «La apro?» → tocca «Apri»
-3️⃣ Tocca «＋ Aggiungi alla libreria» e la trovi in La tua libreria
-
-Se al punto 2 non succede niente: in EcoMusic vai su La tua libreria → «🔗 Apri link» → incolla e tocca «Apri».
-Non hai EcoMusic? È dentro l'app Eco: chiedimela!
+👉 Tocca il link per aprirla, poi «＋ Aggiungi alla libreria».
+Hai l'app Eco? Copia il link e apri EcoMusic: si accorge da sola e ti chiede «La apro?».
 
 🔗 ${shLink(x)}`;
 // ✅ copiato: spiego a chi condivide come mandarlo, e gli faccio vedere il messaggio intero
@@ -2207,10 +2201,10 @@ function shSent(title, msg, ok, back, link) {
       <li>${ok ? "Il messaggio qui sotto è già <b>copiato</b>." : "Tieni premuto nel riquadro qui sotto → <b>Seleziona tutto</b> → <b>Copia</b>."}</li>
       <li>Apri la chat del tuo amico (<b>WhatsApp</b>, <b>Discord</b>, <b>Instagram</b>, <b>Telegram</b>…).</li>
       <li>Tieni premuto nel campo del messaggio → <b>Incolla</b> → <b>Invia</b>.</li>
-      <li>Lui deve <b>copiare tutto il messaggio</b> e aprire EcoMusic: dentro ci sono già le istruzioni per lui.</li>
+      <li>Lui tocca il link (blu) e la playlist si apre: dentro il messaggio ci sono già le istruzioni.</li>
     </ol>
     <div class="sent-h">Il messaggio che mandi</div><textarea readonly class="sh-txt sent-txt" id="sentTxt">${esc(msg)}</textarea>
-    <p class="sent-note">💡 Il link inizia con <b>ecomusic://</b>: nelle chat non diventa blu e non si apre toccandolo, è normale. Funziona copiandolo.</p>
+    <p class="sent-note">💡 Il link è blu e si apre toccandolo. Chi ha l'app Eco può anche copiarlo e aprire EcoMusic.</p>
     ${link ? `<div class="sent-two"><button id="sentLink">🔗 Copia solo il link</button><button id="sentHelp">📖 Copia solo le istruzioni</button></div>` : ""}
     <div class="mbtns"><button id="sentCopy">📋 Copia tutto</button><button class="ok" id="sentOk">Fatto</button></div></div>`;
   m.classList.add("on"); m.onclick = e => { if (e.target === m) close(); };
@@ -2221,7 +2215,7 @@ function shSent(title, msg, ok, back, link) {
   // link e istruzioni separati (due messaggi): il link da solo è più facile da copiare per l'amico
   const two = async (txt, what) => { $("sentTxt").value = txt; const ok2 = await shCopy(txt); if (!ok2) { $("sentTxt").focus(); $("sentTxt").select(); } toast(ok2 ? `📋 Copiat${what}` : "Selezionalo e copialo tu"); };
   if ($("sentLink")) $("sentLink").onclick = () => two(link, "o il link: incollalo in un messaggio");
-  if ($("sentHelp")) $("sentHelp").onclick = () => two(msg.replace(/\n*🔗 ecomusic:\/\/\S+\s*$/, "").replace("Tieni premuto su questo messaggio e tocca «Copia» (copialo TUTTO)", "Copia il messaggio con il link (quello che inizia con ecomusic://)"), "e le istruzioni: mandale in un altro messaggio");
+  if ($("sentHelp")) $("sentHelp").onclick = () => two(msg.replace(/\n*🔗 https?:\/\/\S+\s*$/, ""), "e le istruzioni: mandale in un altro messaggio");
 }
 function shDialog(p) {
   shNeedName(() => {
@@ -2302,7 +2296,7 @@ async function shOpenLink(text) {
   };
 }
 function shAskLink() {
-  const m = $("modal"); m.innerHTML = `<div class="mbox"><h3>Apri una playlist condivisa</h3><p>Incolla qui il link (o tutto il messaggio) che ti hanno mandato.</p><input id="shIn" placeholder="ecomusic://playlist/… oppure ecomusic://brano/…"><div class="mbtns"><button id="shNo">Annulla</button><button class="ok" id="shGo">Apri</button></div></div>`;
+  const m = $("modal"); m.innerHTML = `<div class="mbox"><h3>Apri una playlist condivisa</h3><p>Incolla qui il link (o tutto il messaggio) che ti hanno mandato.</p><input id="shIn" placeholder="https://gabri02-code.github.io/eco/EcoMusic/#playlist/…"><div class="mbtns"><button id="shNo">Annulla</button><button class="ok" id="shGo">Apri</button></div></div>`;
   m.classList.add("on"); setTimeout(() => $("shIn").focus(), 30);
   const go = () => { const v = $("shIn").value; m.classList.remove("on"); shOpenLink(v); };
   $("shGo").onclick = go; $("shNo").onclick = () => m.classList.remove("on"); $("shIn").onkeydown = e => { if (e.key === "Enter") go(); };
@@ -2327,6 +2321,14 @@ const clipCheck = () => { try { window.ecoPC?.clipText?.().then(emClip).catch(()
 addEventListener("focus", () => setTimeout(clipCheck, 300));
 setTimeout(clipCheck, 6000);                                            // dopo l'intro
 try { window.ecoPC?.onMusicLink?.(u => { if (document.getElementById("intro")) setTimeout(() => shOpenLink(u), 5000); else shOpenLink(u); }); } catch (e) {}
+// 🔗 aperta da un link toccato (https://…/EcoMusic/#playlist/… o #brano/…): lo apro dopo l'intro, poi tolgo la chiave dall'indirizzo
+function emHashOpen() {
+  const h = location.hash; if (!/^#(playlist|brano)\//.test(h)) return;
+  const url = "/EcoMusic/" + h; try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
+  const go = () => document.getElementById("intro") ? setTimeout(go, 700) : shOpenLink(url);
+  setTimeout(go, 1200);
+}
+emHashOpen(); addEventListener("hashchange", emHashOpen);
 // all'avvio: ascolto le playlist che mi hanno condiviso e ripubblico le mie (se una bacheca si era "dimenticata")
 setTimeout(() => {
   for (const p of EM.pls) { if (p.shared && p.shared.st !== "del") shSub(p.shared.id); if (p.shares?.length) { shHash[p.id] = shH(p); shNet(); } }
